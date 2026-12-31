@@ -47,11 +47,21 @@ python -m uvicorn gui.backend.server:app --host 127.0.0.1 --port 8000
 
 On Windows PowerShell, activate with `.\.venv\Scripts\Activate.ps1` instead of `source`.
 
-Open **http://127.0.0.1:8000/** for the dashboard and **http://127.0.0.1:8000/agents.html** for the multi-agent control room. The same server hosts the frontend and the API; no second web server is needed. API documentation is at **http://127.0.0.1:8000/docs**.
+Open **http://127.0.0.1:8000/** for the voice-first ambient workspace, **http://127.0.0.1:8000/archive.html** for the detailed archive, and **http://127.0.0.1:8000/agents.html** for the multi-agent control room. The same server hosts the frontend and the API; no second web server is needed. API documentation is at **http://127.0.0.1:8000/docs**.
+
+### The voice-first workspace
+
+The home surface is a two-panel paper folio: voice presence on one side, one focused artifact on the other. On a handheld it folds into a vertical split with a crimson activity edge. It respects reduced-motion settings and supports touch/pointer swipes, arrow controls and keyboard browsing.
+
+- Tap the microphone to speak. The browser's Speech Recognition API handles transcription and permission; browsers differ in support and may use an external speech service. No microphone or camera is automatically activated. Tap the mic indicator to mute immediately. **Type instead** is always available.
+- Try “show goals”, “show memories”, “remember that I prefer morning study”, or “Goal: finish a project”. Explicit memory, goal and identity commands prepare pending changes; approve or dismiss them in the focus panel. No change is saved until approval.
+- Choose a collection or swipe to browse one artifact at a time. Open local files in the folder picker, filter photos/media/documents and sort alphabetically or by modification date. Preview images, audio and video using browser-local object URLs; no file is uploaded or copied. This is a session preview shelf, not a filesystem manager.
+- Preferences lets you explicitly enable a configured language model, opt into sharing saved context, and read replies aloud with browser speech synthesis. The model receives the current message and last turn if enabled; saved state is only included if separately approved. Unconfigured or unsupported models use local commands or display a recoverable error.
+- Detailed storage editing, backups, audit and six-agent controls remain available in the Archive and Control room. They use the same warm palette without cluttering the main workspace.
 
 ### First run (no API key required)
 
-1. Add a memory and a goal on the dashboard.
+1. Open the Archive to add a memory and a goal, or prepare them using the voice/text workspace.
 2. Open the control room. Type `remember: I prefer morning study sessions` and run the full pipeline in offline mode.
 3. Inspect the six role outputs and the curator's pending memory proposal.
 4. Approve or reject the proposal. Only approving writes it to the memory engine.
@@ -106,4 +116,4 @@ The test suite covers memory and decay, goal and identity persistence, snapshots
 
 Architecture is intentionally modular: `ai_os/` contains the kernel; `multi_agent/` has roles, control state and coordination; `gui/backend/` exposes FastAPI routes; `gui/frontend/` holds the dashboard. Runtime state is not part of source control.
 
-The CI browser-smoke job additionally launches the real dashboard in Chromium and exercises memory creation/deletion, safe literal-text rendering, identity, goal progress, snapshot restoration, six-agent runs, proposal approval and pause/resume/override. To run it locally, install `playwright` and Chromium (`python -m playwright install chromium`), start a fresh dashboard with an empty temporary `PAIOS_STORAGE` on port 8765, and run `python scripts/browser_smoke.py`. Never run this synthetic-data test against your real state.
+The CI browser-smoke job additionally launches the real UI in Chromium and exercises the archive, agent controls, voice-first conversation and proposal review, local media filtering, preferences, compact view, mocked microphone permission and text fallback. Real microphone/transcription behavior depends on the browser and its permission settings. To run it locally, install `playwright` and Chromium (`python -m playwright install chromium`), start a fresh dashboard with an empty temporary `PAIOS_STORAGE` on port 8765, and run `python scripts/browser_smoke.py`. Never run this synthetic-data test against your real state.

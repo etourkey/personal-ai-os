@@ -1,92 +1,89 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Personal AI OS Dashboard</title>
-    <link rel="stylesheet" href="style.css" />
-  </head>
-  <body>
-    <header>
-      <h1>Personal AI OS Dashboard</h1>
-      <p>Transparent inspection of memory, identity, goals, snapshots, and audit.</p>
-      <nav>
-        <a href="agents.html">Open Multi-Agent Control Room</a>
-      </nav>
-    </header>
-
-    <div id="status" role="status" class="status"></div>
-    <main>
-      <section class="panel" id="memory-panel">
-        <h2>Memory</h2>
-        <form id="memory-form">
-          <input type="text" id="memory-text" placeholder="Memory text" required />
-          <label for="memory-emotion">Emotion score (0–1)</label>
-          <input type="number" id="memory-emotion" min="0" max="1" step="0.1" value="0.5" />
-          <label for="memory-importance">Importance (0–1)</label>
-          <input type="number" id="memory-importance" min="0" max="1" step="0.1" value="0.5" />
-          <button type="submit">Add Memory</button>
-        </form>
-        <button id="decay-btn" class="secondary">Apply Decay</button>
-        <ul id="memory-list"></ul>
-      </section>
-
-      <section class="panel" id="identity-panel">
-        <h2>Identity</h2>
-        <form id="identity-form">
-          <input type="text" id="identity-trait" placeholder="New trait" required />
-          <select id="identity-category">
-            <option value="preferences">Preferences</option>
-            <option value="personality_hints" selected>Personality Hints</option>
-            <option value="long_term_characteristics">Long-Term Characteristics</option>
-          </select>
-          <button type="submit">Add Trait</button>
-        </form>
-        <div class="identity-columns">
-          <div>
-            <h3>Preferences</h3>
-            <ul id="identity-preferences"></ul>
-          </div>
-          <div>
-            <h3>Personality Hints</h3>
-            <ul id="identity-personality"></ul>
-          </div>
-          <div>
-            <h3>Long-Term Characteristics</h3>
-            <ul id="identity-longterm"></ul>
-          </div>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#eddfca">
+  <title>Personal AI OS · A mindful workspace</title>
+  <link rel="icon" type="image/svg+xml" href="ribbon.svg">
+  <link rel="stylesheet" href="workspace.css">
+</head>
+<body>
+  <header class="masthead">
+    <a class="wordmark" href="/" aria-label="Personal AI OS home"><img src="ribbon.svg" alt=""><span>personal<span class="wordmark-dot">.</span>os</span></a>
+    <span id="today-date" class="date"></span>
+    <div class="trust">
+      <span class="camera-state" aria-label="Camera off">Camera off</span>
+      <button class="mic-status" id="mute-toggle" type="button" aria-label="Microphone muted" title="Toggle microphone">
+        <span class="indicator" aria-hidden="true"></span><span id="mic-label">Mic off</span>
+      </button>
+    </div>
+  </header>
+  <main class="workspace" aria-label="Personal AI workspace">
+    <section class="conversation" aria-label="Voice workspace" data-state="idle" id="conversation">
+      <div class="paper-art" aria-hidden="true"><div class="paint paint-one"></div><div class="paint paint-two"></div><div class="paint paint-three"></div></div>
+      <div class="conversation-top">
+        <span class="eyebrow"><span class="state-dot"></span><span id="state-label">At your pace</span></span>
+        <span class="edition">01 / presence</span>
+      </div>
+      <div class="voice-center">
+        <div class="ribbon-presence"><img src="ribbon.svg" alt="" class="presence-mark"></div>
+        <p class="small-label">YOUR SPACE, YOUR PACE.</p>
+        <h1 id="headline">A little room<br>for everything.</h1>
+        <p id="conversation-caption" class="intro">Speak a thought, bring something into focus, or simply start where you are.</p>
+        <div class="exchange" id="exchange" hidden aria-live="polite" aria-atomic="true">
+          <p class="your-words" id="user-words"></p>
+          <p class="reply" id="reply"></p>
+          <button id="retry" class="text-action" type="button" hidden>Try again <span aria-hidden="true">→</span></button>
         </div>
-      </section>
-
-      <section class="panel" id="goals-panel">
-        <h2>Goals</h2>
-        <form id="goals-form">
-          <input type="text" id="goal-text" placeholder="Goal text" required />
-          <button type="submit">Add Goal</button>
+      </div>
+      <div class="voice-bottom">
+        <div class="voice-actions">
+          <button id="voice-button" class="voice-button" type="button" aria-label="Start listening">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3" stroke="currentColor" stroke-width="1.6"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-3 0h6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          </button>
+          <div class="voice-action-label"><strong id="voice-label">Tap to speak</strong><span id="voice-subtitle">Microphone opens only when you ask.</span></div>
+          <button class="type-toggle" id="type-toggle" type="button" aria-expanded="false" aria-controls="composer">Type instead <span aria-hidden="true">→</span></button>
+        </div>
+        <form id="composer" class="composer" hidden>
+          <label class="sr-only" for="message">Your message</label>
+          <input id="message" maxlength="10000" type="text" placeholder="What's on your mind?" autocomplete="off" required>
+          <button id="send-message" type="submit" aria-label="Send message">↑</button>
         </form>
-        <ul id="goals-list"></ul>
-      </section>
-
-      <section class="panel" id="agents-panel">
-        <h2>Agent Outputs</h2>
-        <p><small>Latest multi-agent run from the control room.</small></p>
-        <div id="agent-output-list"></div>
-      </section>
-
-      <section class="panel" id="snapshots-panel">
-        <h2>Snapshots</h2>
-        <button id="snapshot-create">Create Snapshot</button>
-        <ul id="snapshot-list"></ul>
-      </section>
-
-      <section class="panel" id="audit-panel">
-        <h2>Audit Log</h2>
-        <button id="audit-refresh">Refresh Log</button>
-        <pre id="audit-log"></pre>
-      </section>
-    </main>
-
-    <script src="common.js"></script>
-    <script src="app.js"></script>
-  </body>
+        <p class="speech-note" id="speech-note">Speech recognition uses your browser's voice service; text stays local unless you enable a model.</p>
+      </div>
+    </section>
+    <section class="focus" aria-label="Focused artifact" id="focus">
+      <header class="focus-head">
+        <div><p class="eyebrow focus-label">02 / in focus</p><h2 id="focus-title">A place to begin.</h2></div>
+        <button id="open-picker" class="quiet-button" type="button" title="Select local files" aria-label="Open local files"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 7h6l2 2h10v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M3 7V5a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v1" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></button>
+        <input id="file-input" type="file" multiple hidden>
+      </header>
+      <div id="artifact" class="artifact" tabindex="0" aria-label="Current artifact. Swipe or use arrow keys to browse."></div>
+      <nav class="focus-controls" aria-label="Browse focus">
+        <button id="focus-prev" class="arrow-button" type="button" aria-label="Previous artifact">←</button>
+        <div class="focus-index">
+          <label class="sr-only" for="focus-select">Focus collection</label>
+          <select id="focus-select"><option value="today">Today</option><option value="memory">Memories</option><option value="goals">Goals</option><option value="identity">Identity</option><option value="files">Files &amp; media</option><option value="review">Review</option></select>
+          <span id="focus-count">01 / 01</span>
+        </div>
+        <button id="focus-next" class="arrow-button" type="button" aria-label="Next artifact">→</button>
+      </nav>
+      <p id="gesture-hint" class="gesture-hint">Swipe gently to move through your space.</p>
+    </section>
+  </main>
+  <footer class="foot">
+    <span class="mode-pill"><span class="indicator"></span><span id="mode-label">Local mode</span></span>
+    <nav aria-label="Workspace settings"><button id="open-settings" type="button" class="flat-button" aria-expanded="false">Preferences</button><a href="archive.html">Archive</a><a href="agents.html">Control room</a></nav>
+    <span class="foot-note">Made for quiet moments.</span>
+  </footer>
+  <dialog id="preferences" class="preferences">
+    <header><div><p class="eyebrow">Your boundaries</p><h2>Make it yours.</h2></div><button id="close-settings" type="button" class="quiet-button" aria-label="Close preferences">×</button></header>
+    <label class="preference-row"><span><strong>Use language model</strong><small id="model-availability">Checking model availability…</small></span><input type="checkbox" id="use-model"></label>
+    <label class="preference-row"><span><strong>Share saved context</strong><small>Allow your memories, identity and goals to accompany model requests.</small></span><input type="checkbox" id="share-context" disabled></label>
+    <label class="preference-row"><span><strong>Read replies aloud</strong><small>Uses the browser's speech synthesis if available.</small></span><input type="checkbox" id="speak-replies"></label>
+    <p class="boundary">Your camera is never activated. Imported files are session-only and previewed on your device. Voice requires your browser's permission and may use an external transcription service.</p>
+  </dialog>
+  <script src="workspace.js"></script>
+</body>
 </html>

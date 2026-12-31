@@ -19,9 +19,11 @@ def client(tmp_path,monkeypatch):
 
 def test_dashboard_and_assets(client):
     assert client.get("/").status_code==200
-    assert "Personal AI OS Dashboard" in client.get("/").text
+    assert "A mindful workspace" in client.get("/").text
+    assert "Personal AI OS Dashboard" in client.get("/archive.html").text
     assert "Multi-Agent Control Room" in client.get("/agents.html").text
     assert client.get("/common.js").status_code==200
+    assert client.get("/workspace.js").status_code==200
     assert client.get("/health").json()=={"status":"ready","model_configured":False}
     assert client.get("/",headers={"host":"evil.test"}).status_code==400
     assert client.post("/snapshot",headers={"origin":"http://evil.test"}).status_code==403
@@ -95,3 +97,23 @@ def test_cli_entrypoint(tmp_path):
     result=subprocess.run([sys.executable,"-m","ai_os.main"],input="/remember chess\n\n\n/show memory\n/exit\n",text=True,capture_output=True,env=env,check=True)
     assert "Stored memory" in result.stdout
     assert AIOperatingSystem(tmp_path).show_memories()[0]["text"]=="chess"
+
+def test_voice_workspace_conversation_and_consent(client,monkeypatch):
+    r=client.post("/conversation",json={"message":"Remember that I enjoy chess"})
+    assert r.status_code==200 and r.json()["focus"]=="review"
+    assert client.get("/memory").json()==[]
+    proposal=client.get("/agents/state").json()["proposals"][0]
+    assert client.post("/agents/proposals/"+proposal["id"],json={"approve":True}).status_code==200
+    assert client.get("/memory").json()[0]["text"]=="I enjoy chess"
+    assert client.post("/conversation",json={"message":"show memories"}).json()["focus"]=="memory"
+    assert client.post("/conversation",json={"message":"What should I do?"}).json()["mode"]=="local"
+    monkeypatch.setenv("PAIOS_MODEL_ENDPOINT","http://127.0.0.1:1234/v1/chat/completions")
+    calls=[]
+    def reply(self,role,payload,**kwargs):
+        calls.append(payload)
+        return "reply"
+    monkeypatch.setattr(Model,"complete",reply)
+    assert client.post("/conversation",json={"message":"hello","use_model":True}).json()["reply"]=="reply"
+    assert "saved_context" not in calls[-1]
+    assert client.post("/conversation",json={"message":"hello","use_model":True,"share_context":True}).json()["reply"]=="reply"
+    assert "saved_context" in calls[-1]
