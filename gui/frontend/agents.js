@@ -1,134 +1,63 @@
-const API_BASE = "http://localhost:8000";
-
-async function fetchJson(path, options = {}) {
-  const response = await fetch(`${API_BASE}${path}`, {
-    headers: { "Content-Type": "application/json" },
-    ...options,
-  });
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    throw new Error(error.detail || "Request failed");
+async function refresh(){
+  const [state,health]=await Promise.all([request("/agents/state"),request("/health")]);
+  const model=document.getElementById("use-model");
+  model.disabled=!health.model_configured;
+  document.getElementById("model-status").textContent=health.model_configured?"Model available (opt in to use)":"Offline mode (no model configured)";
+  document.getElementById("pause-btn").disabled=state.paused;
+  document.getElementById("resume-btn").disabled=!state.paused;
+  document.getElementById("run-btn").disabled=state.paused;
+  document.getElementById("override-current").textContent=state.override||"No override set";
+  const cards=clear("agent-cards"), timeline=clear("timeline"), sync=clear("memory-sync"), proposals=clear("proposals");
+  const latest=state.history.at(-1);
+  if(latest){
+    document.getElementById("synthesis").textContent=latest.synthesis?.summary||"No synthesis available";
+    for(const response of latest.responses){
+      cards.append(card(response));
+      sync.append(node("li",response.name+": "+(response.memory_ids.join(", ")||"No memories")));
+    }
+  }else{
+    cards.append(node("p","Run a question to inspect the stages."));
+    document.getElementById("synthesis").textContent="No run yet.";
   }
-  return response.json();
-}
-
-async function loadState() {
-  const state = await fetchJson("/agents/state");
-  const history = state.history || [];
-  if (history.length === 0) {
-    document.getElementById("agent-cards").innerHTML = "<p>No agent runs yet.</p>";
-    document.getElementById("timeline").innerHTML = "";
-    document.getElementById("memory-sync").innerHTML = "";
-    return;
+  for(const run of state.history.slice().reverse().slice(0,30)){
+    timeline.append(node("li",run.query+" · "+(run.status||"completed")+" · "+run.run_id));
   }
-
-  const latest = history[history.length - 1];
-  renderAgents(latest.responses || []);
-  renderTimeline(latest.responses || []);
-  renderMemorySync(latest.responses || []);
-}
-
-function renderAgents(responses) {
-  const container = document.getElementById("agent-cards");
-  container.innerHTML = "";
-  responses.forEach((response) => {
-    const card = document.createElement("div");
-    card.className = "panel";
-    card.innerHTML = `
-      <h3>${response.name}</h3>
-      <p><strong>Role:</strong> ${response.role}</p>
-      <p>${response.output}</p>
-      <details>
-        <summary>Reasoning Trace</summary>
-        <ul>${response.reasoning_trace.map((item) => `<li>${item}</li>`).join("")}</ul>
-      </details>
-      <small>${response.timestamp}</small>
-    `;
-    container.appendChild(card);
-  });
-}
-
-function renderTimeline(responses) {
-  const timeline = document.getElementById("timeline");
-  timeline.innerHTML = "";
-  responses.forEach((response) => {
-    const item = document.createElement("li");
-    item.textContent = `${response.name} → ${response.output}`;
-    timeline.appendChild(item);
-  });
-}
-
-function renderMemorySync(responses) {
-  const list = document.getElementById("memory-sync");
-  list.innerHTML = "";
-  responses.forEach((response) => {
-    const item = document.createElement("li");
-    item.innerHTML = `<strong>${response.name}</strong>: ${response.memory_ids.join(", ") || "No memories"}`;
-    list.appendChild(item);
-  });
-}
-
-async function runAgents(query, agentName) {
-  return fetchJson("/agents/run", {
-    method: "POST",
-    body: JSON.stringify({ query, agent_name: agentName || null }),
-  });
-}
-
-async function pauseAgents() {
-  return fetchJson("/agents/pause", { method: "POST" });
-}
-
-async function overrideAgents(message) {
-  return fetchJson("/agents/override", {
-    method: "POST",
-    body: JSON.stringify({ message }),
-  });
-}
-
-async function createSnapshot() {
-  return fetchJson("/snapshot", { method: "POST" });
-}
-
-async function rollbackLatest() {
-  const payload = await fetchJson("/snapshots");
-  const latest = payload.snapshots[payload.snapshots.length - 1];
-  if (!latest) {
-    alert("No snapshots available.");
-    return;
+  for(const proposal of state.proposals||[]){
+    const item=node("li"),info=node("div");
+    info.append(node("strong",proposal.action+" · "+proposal.status),node("p",proposal.text),node("small",proposal.reason));
+    item.append(info);
+    if(proposal.status==="pending"){
+      const controls=node("div");
+      for(const approve of [true,false])controls.append(button(approve?"Approve":"Reject",async()=>{
+        await request("/agents/proposals/"+encodeURIComponent(proposal.id),"POST",{approve});await refresh();
+      },approve?"primary":"secondary"));
+      item.append(controls);
+    }
+    proposals.append(item);
   }
-  await fetchJson(`/rollback/${latest}`, { method: "POST" });
+  if(!(state.proposals||[]).length)proposals.append(node("li","No proposed changes."));
+  message(state.paused?"Paused. Resume to run agents.":"Ready.");
 }
-
-document.getElementById("agent-run-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const query = document.getElementById("agent-query").value.trim();
-  const agentName = document.getElementById("agent-select").value;
-  if (!query) return;
-  await runAgents(query, agentName);
-  await loadState();
+submit("agent-run-form",async form=>{
+  document.getElementById("run-btn").disabled=true;
+  message("Running pipeline…");
+  try{
+    const result=await request("/agents/run","POST",{
+      query:value("agent-query"),agent_name:value("agent-select")||null,
+      use_model:document.getElementById("use-model").checked,
+      share_context:document.getElementById("share-context").checked
+    });
+    await refresh();message(result.message||"Run "+result.status+".");
+  }catch(e){await refresh();throw e;}
 });
-
-document.getElementById("pause-btn").addEventListener("click", async () => {
-  await pauseAgents();
-  await loadState();
+document.getElementById("pause-btn").onclick=()=>perform(async()=>{await request("/agents/pause","POST");await refresh();});
+document.getElementById("resume-btn").onclick=()=>perform(async()=>{await request("/agents/resume","POST");await refresh();});
+document.getElementById("snapshot-btn").onclick=()=>perform(async()=>{await request("/snapshot","POST");message("Snapshot saved.");});
+document.getElementById("rollback-btn").onclick=()=>perform(async()=>{
+  const {snapshots}=await request("/snapshots");
+  if(!snapshots.length){message("No snapshots available.",true);return;}
+  if(confirm("Restore the latest snapshot?")){await request("/rollback/"+encodeURIComponent(snapshots.at(-1)),"POST");await refresh();}
 });
-
-document.getElementById("snapshot-btn").addEventListener("click", async () => {
-  await createSnapshot();
-});
-
-document.getElementById("rollback-btn").addEventListener("click", async () => {
-  await rollbackLatest();
-  await loadState();
-});
-
-document.getElementById("override-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const message = document.getElementById("override-text").value.trim();
-  if (!message) return;
-  await overrideAgents(message);
-  event.target.reset();
-});
-
-loadState();
+submit("override-form",async form=>{await request("/agents/override","POST",{message:value("override-text")});form.reset();await refresh();});
+document.getElementById("clear-override").onclick=()=>perform(async()=>{await request("/agents/override","POST",{message:""});await refresh();});
+perform(refresh);

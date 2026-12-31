@@ -3,11 +3,12 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, asdict
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List
 
 from ai_os.audit import AuditLogger
+from ai_os.storage import write_json, synchronized
 
 
 @dataclass
@@ -23,6 +24,7 @@ class IdentityProfile:
 class IdentityStore:
     """Persisted identity store with version history."""
 
+    @synchronized
     def __init__(self, storage_path: Path, audit: AuditLogger) -> None:
         self.storage_path = storage_path
         self.audit = audit
@@ -47,30 +49,35 @@ class IdentityStore:
         )
 
     def _write_identity(self, identity: IdentityProfile) -> None:
-        self.storage_path.write_text(
-            json.dumps(asdict(identity), ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
+        write_json(self.storage_path, asdict(identity))
 
-    def update_identity(self, trait: str, category: str = "personality_hints") -> IdentityProfile:
+    @synchronized
+    def update_identity(self, trait: str, category: str = "personality_hints", change_id: str | None = None) -> IdentityProfile:
+        if not isinstance(trait,str) or not trait.strip() or len(trait)>10000:
+            raise ValueError("Invalid identity trait")
         identity = self._read_identity()
+        if change_id and any(v.get("change_id")==change_id for v in identity.versions):
+            return identity
         if category not in {"preferences", "personality_hints", "long_term_characteristics"}:
-            category = "personality_hints"
+            raise ValueError("Unknown identity category")
         getattr(identity, category).append(trait)
         identity.versions.append(
             {
-                "timestamp": datetime.utcnow().isoformat() + "Z",
+                "timestamp": datetime.now(timezone.utc).replace(tzinfo=None).isoformat() + "Z",
                 "category": category,
                 "trait": trait,
+                "change_id": change_id,
             }
         )
         self._write_identity(identity)
         self.audit.log("IDENTITY_UPDATE", {"category": category, "trait": trait})
         return identity
 
+    @synchronized
     def list_identity(self) -> IdentityProfile:
         return self._read_identity()
 
+    @synchronized
     def rollback(self, snapshot: Dict[str, Any]) -> None:
         identity = IdentityProfile(
             preferences=snapshot.get("preferences", []),

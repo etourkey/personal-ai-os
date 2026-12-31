@@ -8,12 +8,13 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from ai_os.os_kernel import AIOperatingSystem
+from ai_os.storage import storage_root
 
 
 class MemoryCreate(BaseModel):
     """Payload for creating a memory entry."""
 
-    text: str
+    text: str = Field(min_length=1, max_length=10000)
     emotion_score: float = Field(ge=0.0, le=1.0)
     importance: float = Field(ge=0.0, le=1.0)
 
@@ -21,21 +22,19 @@ class MemoryCreate(BaseModel):
 class IdentityUpdate(BaseModel):
     """Payload for updating identity traits."""
 
-    trait: str
+    trait: str = Field(min_length=1, max_length=10000)
     category: str = "personality_hints"
 
 
 class GoalCreate(BaseModel):
     """Payload for creating goals."""
 
-    text: str
+    text: str = Field(min_length=1, max_length=10000)
 
 
 def build_kernel() -> AIOperatingSystem:
     """Create a kernel instance bound to the shared storage directory."""
-    root = Path(__file__).resolve().parents[2]
-    storage_root = root / "storage"
-    return AIOperatingSystem(storage_root)
+    return AIOperatingSystem(storage_root())
 
 
 router = APIRouter()
@@ -52,7 +51,10 @@ def list_memory() -> List[Dict[str, Any]]:
 def create_memory(payload: MemoryCreate) -> Dict[str, Any]:
     """Create a new memory entry."""
     kernel = build_kernel()
-    message = kernel.remember(payload.text, payload.emotion_score, payload.importance)
+    try:
+        message = kernel.remember(payload.text, payload.emotion_score, payload.importance)
+    except ValueError as exc:
+        raise HTTPException(400,str(exc)) from None
     return {"message": message}
 
 
@@ -77,7 +79,10 @@ def get_identity() -> Dict[str, Any]:
 def update_identity(payload: IdentityUpdate) -> Dict[str, Any]:
     """Add an identity trait."""
     kernel = build_kernel()
-    message = kernel.update_identity(payload.trait, payload.category)
+    try:
+        message = kernel.update_identity(payload.trait, payload.category)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
     return {"message": message}
 
 
@@ -92,7 +97,10 @@ def list_goals() -> List[Dict[str, Any]]:
 def create_goal(payload: GoalCreate) -> Dict[str, Any]:
     """Create a new goal."""
     kernel = build_kernel()
-    message = kernel.add_goal(payload.text)
+    try:
+        message = kernel.add_goal(payload.text)
+    except ValueError as exc:
+        raise HTTPException(400,str(exc)) from None
     return {"message": message}
 
 
@@ -119,7 +127,7 @@ def list_snapshots() -> Dict[str, Any]:
     """Return available snapshots."""
     kernel = build_kernel()
     snapshots = []
-    for path in sorted(kernel.snapshots_dir.glob("*.json")):
+    for path in sorted(kernel.snapshots_dir.glob("*.json"), key=lambda p: (p.stat().st_mtime_ns, p.name)):
         if path.name == "counter.json":
             continue
         snapshots.append(path.stem)
@@ -142,3 +150,28 @@ def rollback(snapshot_id: str) -> Dict[str, Any]:
     if message == "Snapshot not found.":
         raise HTTPException(status_code=404, detail=message)
     return {"message": message}
+
+class GoalUpdate(BaseModel):
+    status: str
+    progress: int = Field(ge=0,le=100)
+
+@router.patch("/goals/{goal_id}")
+def update_goal(goal_id: str, payload: GoalUpdate):
+    try:
+        if build_kernel().goals.update_goal(goal_id,payload.status,payload.progress):
+            return {"message":"Goal updated."}
+    except ValueError as exc:
+        raise HTTPException(400,str(exc)) from None
+    raise HTTPException(404,"Goal not found.")
+
+@router.post("/memory/decay")
+def apply_decay():
+    kernel=build_kernel()
+    snapshot_id=kernel.create_snapshot()
+    kernel.memory.decay_memories()
+    return {"message":"Decay applied","snapshot_id":snapshot_id}
+
+@router.get("/health")
+def health():
+    from ai_os.model import Model
+    return {"status":"ready","model_configured":Model().configured}

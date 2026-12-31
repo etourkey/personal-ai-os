@@ -1,100 +1,75 @@
-"""Coordinator orchestrating a transparent multi-agent pipeline."""
+"""Run role-specific agents with explicit controls and review."""
 from __future__ import annotations
-
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional
-
 from ai_os.os_kernel import AIOperatingSystem
-from multi_agent.agent_memory import AgentStateStore
-from multi_agent.agents import Agent, AgentResponse, default_agents
-
+from ai_os.model import Model
+from multi_agent.agent_memory import AgentStateStore, STATE_LOCK
+from multi_agent.agents import default_agents
 
 class Coordinator:
-    """Orchestrate agent runs with audit logging and persistence."""
+    def __init__(self,storage_root:Path):
+        self.kernel=AIOperatingSystem(storage_root)
+        self.audit=self.kernel.audit
+        self.state_store=AgentStateStore(storage_root/"agent_state.json")
+        self.agents=default_agents()
 
-    def __init__(self, storage_root: Path) -> None:
-        self.kernel = AIOperatingSystem(storage_root)
-        self.audit = self.kernel.audit
-        self.state_store = AgentStateStore(storage_root / "agent_state.json")
-        self.agents = default_agents()
-
-    def _log(self, action: str, details: Dict[str, Any]) -> None:
-        self.audit.log(action, details)
-
-    def pause(self) -> None:
+    def pause(self):
         self.state_store.set_paused(True)
-        self._log("AGENT_PAUSE", {"paused": True})
-
-    def resume(self) -> None:
+        self.audit.log("AGENT_PAUSE",{"paused":True})
+    def resume(self):
         self.state_store.set_paused(False)
-        self._log("AGENT_PAUSE", {"paused": False})
+        self.audit.log("AGENT_PAUSE",{"paused":False})
+    def override(self,message):
+        self.state_store.set_override(message)
+        self.audit.log("AGENT_OVERRIDE",{"length":len(message),"paused":True})
+    def resolve(self,proposal_id,approve):
+        return self.state_store.resolve(proposal_id,approve,self.kernel)
 
-    def override(self, message: str) -> None:
-        self._log("AGENT_OVERRIDE", {"message": message})
+    def run(self,query,agent_name=None,use_model=False,share_context=False):
+        if not isinstance(query,str) or not query.strip() or len(query)>10000:
+            raise ValueError("Query must contain 1–10000 characters")
+        if agent_name and agent_name not in {a.name for a in self.agents}:
+            raise ValueError("Unknown agent")
+        state=self.state_store.read_state()
+        if state["paused"]:
+            return {"status":"paused","message":"Coordinator is paused. Resume before running."}
+        model=Model() if use_model else None
+        if model and not model.configured:
+            raise ValueError("No model configured")
+        with STATE_LOCK:
+            identity=self.kernel.show_identity()
+            goals=self.kernel.show_goals()[:50]
+            memories=[m for m in self.kernel.show_memories()[:20]]
+        run_id="run_"+uuid.uuid4().hex
+        self.audit.log("AGENT_RUN",{"run_id":run_id,"mode":"model" if model else "offline",
+                                     "context_shared":bool(model and share_context)})
+        outputs=[]
+        status="completed"
+        try:
+            for agent in self.agents:
+                if agent_name and agent.name!=agent_name:
+                    continue
+                if self.state_store.read_state()["paused"]:
+                    status="paused"
+                    break
+                response=agent.respond(query,memories,identity,goals,outputs,model=model,
+                                       share_context=share_context,override=state["override"])
+                outputs.append(response)
+                self.audit.log("AGENT_OUTPUT",{"agent":agent.name,"run_id":run_id,"mode":response.mode})
+            if self.state_store.read_state()["paused"]:
+                status="paused"
+            synthesis={"summary":"\n\n".join(f"{r.name}: {r.output}" for r in outputs),
+                       "mode":"model" if model else "offline"}
+            proposals=[p for r in outputs for p in r.proposals] if status=="completed" else []
+            approved_for_review=self.state_store.append_run(run_id,query,outputs,synthesis,status,proposals)
+            self.audit.log("AGENT_FINISH",{"run_id":run_id,"status":status,"proposal_count":len(approved_for_review)})
+        except Exception:
+            self.audit.log("AGENT_ERROR",{"run_id":run_id})
+            raise
+        return {"status":status,"run_id":run_id,"query":query,
+                "outputs":[r.__dict__ for r in outputs],"synthesis":synthesis,"proposals":approved_for_review}
 
-    def run(self, query: str, agent_name: Optional[str] = None) -> Dict[str, Any]:
-        state = self.state_store.read_state()
-        if state.get("paused"):
-            return {"status": "paused", "message": "Coordinator is paused."}
-
-        identity = self.kernel.show_identity()
-        goals = self.kernel.show_goals()
-        memories = [m for m in self.kernel.show_memories()]
-
-        run_id = f"run_{datetime.utcnow().strftime('%Y%m%d%H%M%S')}_{uuid.uuid4().hex[:6]}"
-        self._log("AGENT_RUN", {"run_id": run_id, "query": query})
-
-        outputs: List[AgentResponse] = []
-        prior_outputs: List[AgentResponse] = []
-
-        pipeline = [
-            "Analyst",
-            "Planner",
-            "Critic",
-            "Safety Auditor",
-        ]
-
-        for agent in self.agents:
-            if agent_name and agent.name != agent_name:
-                continue
-            if agent.name not in pipeline and agent_name is None:
-                continue
-            response = agent.respond(query, memories, identity, goals, prior_outputs)
-            outputs.append(response)
-            prior_outputs.append(response)
-            self._log("AGENT_OUTPUT", {"agent": agent.name, "run_id": run_id})
-
-        synthesis = self._synthesize(query, outputs)
-        self._log("AGENT_SYNTHESIS", {"run_id": run_id})
-
-        self.state_store.append_run(run_id, query, outputs)
-
-        return {
-            "status": "completed",
-            "run_id": run_id,
-            "query": query,
-            "outputs": [response.__dict__ for response in outputs],
-            "synthesis": synthesis,
-        }
-
-    def _synthesize(self, query: str, outputs: List[AgentResponse]) -> Dict[str, Any]:
-        summary = " | ".join(response.output for response in outputs)
-        reasoning_chain = [
-            {
-                "agent": response.name,
-                "role": response.role,
-                "timestamp": response.timestamp,
-                "trace": response.reasoning_trace,
-            }
-            for response in outputs
-        ]
-        return {
-            "summary": summary,
-            "query": query,
-            "reasoning_chain": reasoning_chain,
-        }
-
-    def state(self) -> Dict[str, Any]:
+    def state(self):
         return self.state_store.read_state()

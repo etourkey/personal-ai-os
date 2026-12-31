@@ -15,6 +15,7 @@
       </nav>
     </header>
 
+    <div id="status" role="status" class="status"></div>
     <main>
       <section class="panel" id="control-panel">
         <h2>Control Panel</h2>
@@ -23,28 +24,38 @@
           <select id="agent-select">
             <option value="">Run full pipeline</option>
             <option value="Analyst">Analyst</option>
+            <option value="Researcher">Researcher</option>
+            <option value="Memory Curator">Memory Curator</option>
             <option value="Planner">Planner</option>
             <option value="Critic">Critic</option>
             <option value="Safety Auditor">Safety Auditor</option>
           </select>
-          <button type="submit">Run Agents</button>
+          <span id="model-status"></span>
+          <label><input type="checkbox" id="use-model" /> Use configured language model</label>
+          <label><input type="checkbox" id="share-context" /> Share saved context with model</label>
+          <button id="run-btn" type="submit">Run Agents</button>
         </form>
         <div class="button-row">
           <button id="pause-btn" class="secondary">Pause</button>
+          <button id="resume-btn">Resume</button>
           <button id="snapshot-btn">Snapshot</button>
           <button id="rollback-btn" class="secondary">Rollback Latest</button>
         </div>
+        <p>Current owner override: <span id="override-current"></span></p>
         <form id="override-form">
           <input type="text" id="override-text" placeholder="Human override note" required />
           <button type="submit" class="secondary">Override</button>
+          <button type="button" id="clear-override" class="secondary">Clear Override</button>
         </form>
       </section>
 
       <section class="panel" id="agent-panel">
         <h2>Agent Outputs</h2>
+        <pre id="synthesis"></pre>
         <div id="agent-cards"></div>
       </section>
 
+      <section class="panel"><h2>Pending &amp; Reviewed Changes</h2><ul id="proposals"></ul></section>
       <section class="panel" id="timeline-panel">
         <h2>Interaction Timeline</h2>
         <ul id="timeline"></ul>
@@ -56,6 +67,7 @@
       </section>
     </main>
 
+    <script src="common.js"></script>
     <script src="agents.js"></script>
   </body>
 </html>

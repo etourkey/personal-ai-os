@@ -1,72 +1,52 @@
-"""FastAPI routes for multi-agent coordination."""
-from __future__ import annotations
-
-from pathlib import Path
-from typing import Any, Dict, Optional
-
-from fastapi import APIRouter
-from pydantic import BaseModel
-
+"""Multi-agent API with explicit model use, pause/resume and owner review."""
+from typing import Optional
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
+from ai_os.storage import storage_root
 from multi_agent.coordinator import Coordinator
 
-
 class AgentRunRequest(BaseModel):
-    """Payload for running the agent pipeline."""
-
-    query: str
+    query: str = Field(min_length=1,max_length=10000)
     agent_name: Optional[str] = None
-
+    use_model: bool = False
+    share_context: bool = False
 
 class OverrideRequest(BaseModel):
-    """Payload for issuing a human override note."""
+    message: str = Field(max_length=10000)
 
-    message: str
+class Decision(BaseModel):
+    approve: bool
 
+def build_coordinator():
+    return Coordinator(storage_root())
 
-def build_coordinator() -> Coordinator:
-    root = Path(__file__).resolve().parents[2]
-    storage_root = root / "storage"
-    return Coordinator(storage_root)
-
-
-router = APIRouter()
-
-
+router=APIRouter()
 @router.post("/agents/run")
-def run_agents(payload: AgentRunRequest) -> Dict[str, Any]:
-    coordinator = build_coordinator()
-    return coordinator.run(payload.query, payload.agent_name)
-
-
 @router.post("/agents")
-def run_agents_alias(payload: AgentRunRequest) -> Dict[str, Any]:
-    """Alias to run the agent pipeline."""
-    coordinator = build_coordinator()
-    return coordinator.run(payload.query, payload.agent_name)
-
-
+def run_agents(payload:AgentRunRequest):
+    try:
+        return build_coordinator().run(payload.query,payload.agent_name,payload.use_model,payload.share_context)
+    except ValueError as e:
+        raise HTTPException(400,str(e)) from None
 @router.get("/agents/state")
-def get_state() -> Dict[str, Any]:
-    coordinator = build_coordinator()
-    return coordinator.state()
-
-
 @router.get("/agents")
-def get_state_alias() -> Dict[str, Any]:
-    """Alias to fetch agent state."""
-    coordinator = build_coordinator()
-    return coordinator.state()
-
-
+def get_state():
+    return build_coordinator().state()
 @router.post("/agents/pause")
-def pause_agents() -> Dict[str, str]:
-    coordinator = build_coordinator()
-    coordinator.pause()
-    return {"message": "Coordinator paused."}
-
-
+def pause_agents():
+    build_coordinator().pause()
+    return {"message":"Coordinator paused."}
+@router.post("/agents/resume")
+def resume_agents():
+    build_coordinator().resume()
+    return {"message":"Coordinator resumed."}
 @router.post("/agents/override")
-def override_agents(payload: OverrideRequest) -> Dict[str, str]:
-    coordinator = build_coordinator()
-    coordinator.override(payload.message)
-    return {"message": "Override recorded."}
+def override_agents(payload:OverrideRequest):
+    build_coordinator().override(payload.message)
+    return {"message":"Override saved; coordinator paused. Resume to use it on the next run."}
+@router.post("/agents/proposals/{proposal_id}")
+def resolve_proposal(proposal_id:str,payload:Decision):
+    try:
+        return build_coordinator().resolve(proposal_id,payload.approve)
+    except ValueError as e:
+        raise HTTPException(400,str(e)) from None

@@ -4,11 +4,12 @@ from __future__ import annotations
 import json
 import uuid
 from dataclasses import dataclass, asdict
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List
 
 from ai_os.audit import AuditLogger
+from ai_os.storage import write_json, synchronized
 
 
 @dataclass
@@ -19,11 +20,13 @@ class Goal:
     text: str
     created_at: str
     status: str
+    progress: int = 0
 
 
 class GoalStore:
     """Store and manage goals."""
 
+    @synchronized
     def __init__(self, storage_path: Path, audit: AuditLogger) -> None:
         self.storage_path = storage_path
         self.audit = audit
@@ -36,24 +39,28 @@ class GoalStore:
         return [Goal(**entry) for entry in raw]
 
     def _write_goals(self, goals: List[Goal]) -> None:
-        self.storage_path.write_text(
-            json.dumps([asdict(goal) for goal in goals], ensure_ascii=False, indent=2),
-            encoding="utf-8",
-        )
+        write_json(self.storage_path, [asdict(goal) for goal in goals])
 
-    def add_goal(self, text: str) -> Goal:
+    @synchronized
+    def add_goal(self, text: str, goal_id: str | None = None) -> Goal:
+        if not isinstance(text,str) or not text.strip() or len(text)>10000:
+            raise ValueError("Invalid goal text")
+        goals=self._read_goals()
+        if goal_id:
+            existing=next((g for g in goals if g.id==goal_id),None)
+            if existing:return existing
         goal = Goal(
-            id=str(uuid.uuid4()),
+            id=goal_id or str(uuid.uuid4()),
             text=text,
-            created_at=datetime.utcnow().isoformat() + "Z",
+            created_at=datetime.now(timezone.utc).replace(tzinfo=None).isoformat() + "Z",
             status="active",
         )
-        goals = self._read_goals()
         goals.append(goal)
         self._write_goals(goals)
         self.audit.log("GOAL_UPDATE", {"action": "add", "id": goal.id, "text": text})
         return goal
 
+    @synchronized
     def remove_goal(self, goal_id: str) -> bool:
         goals = self._read_goals()
         remaining = [goal for goal in goals if goal.id != goal_id]
@@ -63,9 +70,28 @@ class GoalStore:
         self.audit.log("GOAL_UPDATE", {"action": "remove", "id": goal_id})
         return True
 
+    @synchronized
+    def update_goal(self, goal_id: str, status: str, progress: int) -> bool:
+        if status not in {"active", "paused", "completed", "cancelled"} or type(progress) is not int or not 0 <= progress <= 100:
+            raise ValueError("Invalid goal status or progress")
+        if status == "completed":
+            progress = 100
+        elif progress == 100:
+            status = "completed"
+        goals = self._read_goals()
+        for goal in goals:
+            if goal.id == goal_id:
+                goal.status, goal.progress = status, progress
+                self._write_goals(goals)
+                self.audit.log("GOAL_UPDATE", {"action":"update","id":goal_id,"status":status,"progress":progress})
+                return True
+        return False
+
+    @synchronized
     def list_goals(self) -> List[Goal]:
         return self._read_goals()
 
+    @synchronized
     def rollback(self, snapshot: List[Dict[str, Any]]) -> None:
         goals = [Goal(**entry) for entry in snapshot]
         self._write_goals(goals)

@@ -3,8 +3,9 @@ from __future__ import annotations
 
 import json
 import uuid
+import re
 from dataclasses import asdict
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List
 
@@ -13,6 +14,7 @@ from ai_os.goals import GoalStore
 from ai_os.identity import IdentityStore
 from ai_os.memory import MemoryStore
 from ai_os.reasoner import Reasoner
+from ai_os.storage import write_json, synchronized
 
 
 class AIOperatingSystem:
@@ -20,6 +22,7 @@ class AIOperatingSystem:
 
     snapshot_interval = 5
 
+    @synchronized
     def __init__(self, storage_root: Path) -> None:
         self.storage_root = storage_root
         self.audit = AuditLogger(storage_root / "audit.log")
@@ -38,66 +41,77 @@ class AIOperatingSystem:
         return int(raw)
 
     def _write_counter(self, value: int) -> None:
-        self.counter_path.write_text(json.dumps(value), encoding="utf-8")
+        write_json(self.counter_path, value)
 
+    @synchronized
     def _maybe_snapshot(self) -> None:
         counter = self._read_counter() + 1
         self._write_counter(counter)
         if counter % self.snapshot_interval == 0:
             self.create_snapshot()
 
-    def handle_user_input(self, text: str) -> str:
-        self.audit.log("USER_INPUT", {"text": text})
-        self.memory.decay_memories()
+    def handle_user_input(self, text: str, use_model: bool = False, share_context: bool = False) -> str:
+        self.audit.log("USER_INPUT", {"length": len(text), "model": use_model, "context_shared": share_context})
         identity = self.identity.list_identity()
         goals = self.goals.list_goals()
-        memories = self.memory.retrieve_relevant()
-        response = self.reasoner.respond(identity, goals, memories, text)
-        self.audit.log("AI_OUTPUT", {"response": response})
+        memories = self.memory.retrieve_relevant(query=text)
+        response = self.reasoner.respond(identity, goals, memories, text, use_model, share_context)
+        self.audit.log("AI_OUTPUT", {"length": len(response)})
         self._maybe_snapshot()
         return response
 
+    @synchronized
     def remember(self, text: str, emotion_score: float, importance: float) -> str:
         entry = self.memory.add_memory(text, emotion_score, importance)
         return f"Stored memory {entry.id}."
 
+    @synchronized
     def update_identity(self, trait: str, category: str = "personality_hints") -> str:
         identity = self.identity.update_identity(trait, category)
         return f"Identity updated. Traits: {len(identity.personality_hints)}"
 
+    @synchronized
     def add_goal(self, text: str) -> str:
         goal = self.goals.add_goal(text)
         return f"Goal added {goal.id}."
 
+    @synchronized
     def delete_memory(self, memory_id: str) -> str:
         if self.memory.delete_memory(memory_id):
             return f"Memory {memory_id} deleted."
         return "Memory not found."
 
+    @synchronized
     def show_memories(self) -> List[Dict[str, str]]:
         return [asdict(memory) for memory in self.memory.list_memories()]
 
+    @synchronized
     def show_goals(self) -> List[Dict[str, str]]:
         return [asdict(goal) for goal in self.goals.list_goals()]
 
+    @synchronized
     def show_identity(self) -> Dict[str, str]:
         return asdict(self.identity.list_identity())
 
+    @synchronized
     def create_snapshot(self) -> str:
-        snapshot_id = f"snapshot_{datetime.utcnow().strftime('%Y%m%d%H%M%S')}_{uuid.uuid4().hex[:8]}"
+        snapshot_id = f"snapshot_{datetime.now(timezone.utc).replace(tzinfo=None).strftime('%Y%m%d%H%M%S')}_{uuid.uuid4().hex[:8]}"
         payload = {
             "id": snapshot_id,
-            "created_at": datetime.utcnow().isoformat() + "Z",
+            "created_at": datetime.now(timezone.utc).replace(tzinfo=None).isoformat() + "Z",
             "memory": self.show_memories(),
             "identity": self.show_identity(),
             "goals": self.show_goals(),
         }
         snapshot_path = self.snapshots_dir / f"{snapshot_id}.json"
-        snapshot_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        write_json(snapshot_path, payload)
         self.audit.log("SNAPSHOT_CREATE", {"id": snapshot_id})
         return snapshot_id
 
+    @synchronized
     def rollback_snapshot(self, snapshot_id: str) -> str:
+        if not re.fullmatch(r"snapshot_[0-9]{14}_[a-f0-9]{8}", snapshot_id):
+            return "Snapshot not found."
         snapshot_path = self.snapshots_dir / f"{snapshot_id}.json"
         if not snapshot_path.exists():
             return "Snapshot not found."

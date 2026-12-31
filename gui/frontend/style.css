@@ -109,3 +109,20 @@ pre {
 small {
   color: #6b7280;
 }
+:root { background: #101722; color: #e9edf5; color-scheme: dark; }
+body { max-width: 1450px; margin: auto; padding: 0 clamp(14px,3vw,36px) 48px; }
+header { border-color: #334155; }
+header p, .muted, small { color: #a8b4c9; }
+nav a {color: #8bc6fc;}
+main {grid-template-columns: repeat(auto-fit,minmax(min(100%,330px),1fr));}
+.panel {background: #182333; border-color:#334155; box-shadow: 0 8px 22px #0002;}
+input,select {background:#0f1928;color:#e9edf5;border-color:#43536c;min-width:0;}
+button {background:#497efa;} button.secondary {background:#334155;color:#f1f5f9;}
+button:disabled {opacity:.5;cursor:not-allowed;}
+.agent-card {background:#101d2c;border-color:#334155;overflow-wrap:anywhere;}
+li {border-color:#334155;overflow-wrap:anywhere;align-items:flex-start;flex-wrap:wrap;}
+.status {margin-top:16px;padding:12px;background:#23344b;border-radius:8px;color:#c7e3ff;}
+.status.error {background:#6b222f;color:#fff;}
+.goal-controls,.button-row {display:flex;flex-wrap:wrap;gap:6px;}
+.goal-controls input {width:70px;}
+pre {white-space:pre-wrap;overflow-wrap:anywhere;}

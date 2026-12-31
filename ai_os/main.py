@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Tuple
 
 from ai_os.os_kernel import AIOperatingSystem
+from ai_os.storage import storage_root
 
 
 def parse_command(text: str) -> Tuple[str, str]:
@@ -29,13 +30,15 @@ def prompt_float(label: str, default: float) -> float:
 
 
 def main() -> None:
-    storage_root = Path(__file__).resolve().parents[1] / "storage"
-    kernel = AIOperatingSystem(storage_root)
+    kernel = AIOperatingSystem(storage_root())
 
     print("Personal AI OS kernel started. Type /exit to quit.")
 
     while True:
-        user_input = input("> ").strip()
+        try:
+            user_input = input("> ").strip()
+        except (EOFError, KeyboardInterrupt):
+            break
         if not user_input:
             continue
         command, argument = parse_command(user_input)
@@ -91,6 +94,25 @@ def main() -> None:
             print(kernel.rollback_snapshot(argument))
             continue
 
+        if command == "/model":
+            try:
+                print(kernel.handle_user_input(argument, use_model=True, share_context=False))
+            except ValueError as exc:
+                print(f"Model error: {exc}")
+            continue
+        if command == "/model-context":
+            if input("Send identity, goals and relevant memory to configured model? [y/N] ").lower() == "y":
+                try:
+                    print(kernel.handle_user_input(argument, use_model=True, share_context=True))
+                except ValueError as exc:
+                    print(f"Model error: {exc}")
+            continue
+        if command == "/decay":
+            if input("Apply decay and delete low-importance memories? [y/N] ").lower() == "y":
+                kernel.create_snapshot()
+                kernel.memory.decay_memories()
+                print("Memory decay applied; pre-decay snapshot created.")
+            continue
         response = kernel.handle_user_input(user_input)
         print(response)
 
