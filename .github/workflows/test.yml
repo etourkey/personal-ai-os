@@ -16,3 +16,23 @@ jobs:
       - run: python -m pip install -r requirements.txt
       - run: python -m pytest -q
       - run: python -m compileall -q ai_os multi_agent gui
+  browser-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt playwright
+      - run: python -m playwright install --with-deps chromium
+      - name: Exercise dashboard and multi-agent UI
+        run: |
+          export PAIOS_STORAGE="$(mktemp -d)"
+          python -m uvicorn gui.backend.server:app --host 127.0.0.1 --port 8765 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          for i in $(seq 1 50); do
+            if curl -fsS http://127.0.0.1:8765/health; then break; fi
+            sleep .2
+          done
+          python scripts/browser_smoke.py
