@@ -6,6 +6,20 @@
 
 A local-first cognitive infrastructure kernel that externalizes memory, identity, goals, and reasoning from a stateless language model. The goal is an inspectable, governed personal AI system, not another chatbot.
 
+![Personal AI OS desktop workspace: warm terracotta voice presence beside a cream focused artifact, with explicit microphone controls and text fallback](docs/images/desktop.jpg)
+
+*Actual running Personal AI OS interface, captured in local mode with an empty demonstration workspace. Not a concept mockup.*
+
+<details>
+<summary>See the compact handheld interface</summary>
+
+<img src="docs/images/compact.jpg" alt="Actual compact Personal AI OS interface with a vertical fold layout and voice controls" width="390">
+
+</details>
+
+**Want to contribute?** [Choose a beginner-friendly task](https://github.com/kiranjoyalwaye-cpu/personal-ai-os/issues?q=is%3Aopen+is%3Aissue+label%3A%22good+first+issue%22), or read the [contribution guide](CONTRIBUTING.md).
+
+
 ## What works in v1
 
 | Module | Capability |
