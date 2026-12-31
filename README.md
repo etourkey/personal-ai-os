@@ -115,6 +115,7 @@ Personal AI OS welcomes contributors who care about local-first AI, human contro
 
 - [Code of Conduct](CODE_OF_CONDUCT.md) describes our community standards.
 - [Support](SUPPORT.md) explains how to get help.
+- [Accessibility](ACCESSIBILITY.md) describes current support, known limitations, and how to report barriers.
 - [Security Policy](SECURITY.md) explains how to report vulnerabilities safely.
 - [Changelog](CHANGELOG.md) records notable changes.
 

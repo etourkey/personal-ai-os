@@ -4,7 +4,7 @@ Notable project changes are recorded here. The project will maintain release not
 
 ## Unreleased
 
-- Prepared the repository for community contributions with MIT licensing, contribution and conduct guides, security reporting instructions, support documentation, roadmap, issue forms, and a pull request template.
+- Prepared the repository for community contributions with MIT licensing, contribution and conduct guides, security reporting instructions, support and accessibility documentation, roadmap, issue forms, and a pull request template.
 - Added dependency-update configuration and contributor ownership guidance.
 
 ## v1 baseline (2026-12-31)
