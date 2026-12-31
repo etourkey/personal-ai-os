@@ -1,0 +1,81 @@
+name: Bug report
+description: Report a reproducible problem in Personal AI OS
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve Personal AI OS. **Do not include real memories, identity data, tokens, credentials, private files, or vulnerability details.** For security issues, follow the [security policy](https://github.com/kiranjoyalwaye-cpu/personal-ai-os/security/policy).
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: "Provide the commit SHA (git rev-parse HEAD) or version, if known."
+      placeholder: "e.g. 8ce33ad"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Operating system, Python version and browser (if relevant).
+    validations:
+      required: true
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Affected surface
+      options:
+        - Voice-first workspace
+        - Archive
+        - Agent control room
+        - CLI
+        - API / kernel
+        - Other / unsure
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Reasoning mode
+      options:
+        - Local / offline
+        - Configured language model
+        - Not applicable / unsure
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Use a fresh temporary state directory and synthetic data.
+      placeholder: |
+        1. Start the local server...
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Sanitized diagnostic output or screenshots
+      description: Optional. Redact credentials, personal data, and private paths.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I checked existing issues and the README.
+          required: true
+        - label: I removed sensitive or personal information from this report.
+          required: true

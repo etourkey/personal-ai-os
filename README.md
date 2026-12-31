@@ -1,5 +1,9 @@
 # Personal AI Operating System (Personal AI OS)
 
+[![Tests](https://github.com/kiranjoyalwaye-cpu/personal-ai-os/actions/workflows/test.yml/badge.svg)](https://github.com/kiranjoyalwaye-cpu/personal-ai-os/actions/workflows/test.yml) [![MIT License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+[Get started](#install-and-run) · [Contribute](CONTRIBUTING.md) · [Roadmap](ROADMAP.md) · [Security](SECURITY.md)
+
 A local-first cognitive infrastructure kernel that externalizes memory, identity, goals, and reasoning from a stateless language model. The goal is an inspectable, governed personal AI system, not another chatbot.
 
 ## What works in v1
@@ -105,6 +109,15 @@ Start the dashboard after configuring the environment; select **Use configured l
 - The local dashboard restricts browser origins, host headers, and renders user/model text without interpreting HTML. This is a **single-user local service**; it has no account authentication. Do not expose it publicly, and do not bind on a network interface without adding an authentication and transport security layer.
 - Execution metadata is visible (role, input counts, memory IDs, time); no hidden model chain-of-thought is exposed.
 
+## Community and contributing
+
+Personal AI OS welcomes contributors who care about local-first AI, human control, and accessible, thoughtful design. Start with the [contribution guide](CONTRIBUTING.md) and [architecture overview](docs/architecture.md), check the [roadmap](ROADMAP.md), or open a [structured issue](https://github.com/kiranjoyalwaye-cpu/personal-ai-os/issues/new/choose). First-time contributors are welcome.
+
+- [Code of Conduct](CODE_OF_CONDUCT.md) describes our community standards.
+- [Support](SUPPORT.md) explains how to get help.
+- [Security Policy](SECURITY.md) explains how to report vulnerabilities safely.
+- [Changelog](CHANGELOG.md) records notable changes.
+
 ## Tests and development
 
 ```bash
@@ -117,3 +130,7 @@ The test suite covers memory and decay, goal and identity persistence, snapshots
 Architecture is intentionally modular: `ai_os/` contains the kernel; `multi_agent/` has roles, control state and coordination; `gui/backend/` exposes FastAPI routes; `gui/frontend/` holds the dashboard. Runtime state is not part of source control.
 
 The CI browser-smoke job additionally launches the real UI in Chromium and exercises the archive, agent controls, voice-first conversation and proposal review, local media filtering, preferences, compact view, mocked microphone permission and text fallback. Real microphone/transcription behavior depends on the browser and its permission settings. To run it locally, install `playwright` and Chromium (`python -m playwright install chromium`), start a fresh dashboard with an empty temporary `PAIOS_STORAGE` on port 8765, and run `python scripts/browser_smoke.py`. Never run this synthetic-data test against your real state.
+
+## License
+
+Personal AI OS is available under the [MIT License](LICENSE). Copyright © 2026 Kiran Joy Pynadath. Contributions are welcome under the same license. Third-party dependencies remain subject to their respective licenses.

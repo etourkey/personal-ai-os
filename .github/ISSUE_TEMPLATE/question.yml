@@ -1,0 +1,31 @@
+name: Support question
+description: Ask about setup, usage, or contributing
+title: "[Question]: "
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Check the [README](https://github.com/kiranjoyalwaye-cpu/personal-ai-os/blob/main/README.md), [support guide](https://github.com/kiranjoyalwaye-cpu/personal-ai-os/blob/main/SUPPORT.md) and existing issues first. Keep all personal data and credentials out of public reports.
+  - type: textarea
+    id: question
+    attributes:
+      label: What do you need help with?
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: What have you tried?
+      description: Relevant environment, version, and steps.
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I checked the documentation and existing issues.
+          required: true
+        - label: I removed personal information and credentials.
+          required: true

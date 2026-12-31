@@ -1,0 +1,48 @@
+name: Feature request
+description: Suggest an improvement to the kernel, workspace, or documentation
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Review the [roadmap](https://github.com/kiranjoyalwaye-cpu/personal-ai-os/blob/main/ROADMAP.md) and [contribution guide](https://github.com/kiranjoyalwaye-cpu/personal-ai-os/blob/main/CONTRIBUTING.md) before proposing larger changes.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or user need
+      description: Describe what is difficult or missing today.
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed experience or behavior
+      description: Explain what would improve the experience.
+    validations:
+      required: true
+  - type: textarea
+    id: boundaries
+    attributes:
+      label: Privacy, consent and safety implications
+      description: Does this require new personal data, model context, external services, permissions, or persistent changes? How would the owner control them?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or trade-offs
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: What would demonstrate that the improvement works?
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I checked existing issues and the roadmap.
+          required: true
+        - label: I did not include private data or credentials.
+          required: true
