@@ -1,14 +1,17 @@
 """Optional model reasoning; offline behavior is explicit and deterministic."""
 from dataclasses import asdict
 from ai_os.model import Model
+from ai_os.context import bounded_records, bounded_identity, MAX_MEMORY_CHARS, MAX_GOAL_CHARS
 
 class Reasoner:
     def __init__(self):
         self.model = Model()
 
     def build_prompt(self, identity, goals, memories, user_input):
-        return {"identity":asdict(identity),"goals":[asdict(g) for g in goals],
-                "memories":[asdict(m) for m in memories],"request":user_input}
+        return {"identity":bounded_identity(asdict(identity)),
+                "goals":bounded_records([asdict(g) for g in goals[-50:][::-1]], MAX_GOAL_CHARS),
+                "memories":bounded_records([asdict(m) for m in memories], MAX_MEMORY_CHARS),
+                "request":user_input}
 
     def respond(self, identity, goals, memories, user_input, use_model=False, share_context=False):
         if use_model:

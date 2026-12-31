@@ -52,9 +52,12 @@ class AIOperatingSystem:
 
     def handle_user_input(self, text: str, use_model: bool = False, share_context: bool = False) -> str:
         self.audit.log("USER_INPUT", {"length": len(text), "model": use_model, "context_shared": share_context})
-        identity = self.identity.list_identity()
-        goals = self.goals.list_goals()
-        memories = self.memory.retrieve_relevant(query=text)
+        if use_model and not share_context:
+            identity, goals, memories = None, [], []
+        else:
+            identity = self.identity.list_identity()
+            goals = self.goals.list_goals()
+            memories = self.memory.retrieve_relevant(query=text, mark_accessed=not use_model)
         response = self.reasoner.respond(identity, goals, memories, text, use_model, share_context)
         self.audit.log("AI_OUTPUT", {"length": len(response)})
         self._maybe_snapshot()

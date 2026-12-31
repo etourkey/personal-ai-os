@@ -3,11 +3,13 @@ const $=id=>document.getElementById(id);
 const collections=["today","memory","goals","identity","files","review"];
 const titles={today:"A place to begin.",memory:"Worth remembering.",goals:"One step at a time.",identity:"What makes you, you.",files:"Things you bring.",review:"Your decision."};
 let current="today", index=0, state="idle", lastMessage="", lastReply="", retryMessage="";
-let records={memory:[],goals:[],identity:[],review:[]};
+const PAGE_SIZE=50;
+let page=null,focusLoading=false,focusError="",viewVersion=0;
 let selectedFiles=[],urls=[],fileFilter="all",fileSort="name";
 let mic=null, micPending=false, micActive=false, micDiscard=false, requestActive=false;
 const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
 const mode=$("use-model"), share=$("share-context"), speak=$("speak-replies");
+mode.disabled=true;
 function el(tag,text,cls){
   const n=document.createElement(tag);
   if(text!==undefined)n.textContent=text;
@@ -149,7 +151,7 @@ async function send(message){
       previous_message:lastMessage,previous_reply:lastReply.slice(0,10000)
     });
     lastMessage=message;lastReply=response.reply;
-    if(response.focus&&collections.includes(response.focus)){await refresh();choose(response.focus);}
+    if(response.focus&&collections.includes(response.focus)){await choose(response.focus);}
     showExchange(message,response.reply);setState("idle","Here with you");speakReply(response.reply);
   }catch(error){
     setState("error");showExchange(message,error.message||"Something went wrong. Try again or use local mode.",true);showComposer();
@@ -163,13 +165,13 @@ function artwork(){
 }
 function items(){
   if(current==="today"){
-    const goal=records.goals.find(g=>g.status==="active");
+    const goal=page?.rows[0];
     return [{label:"A little intention",title:goal?goal.text:"What feels important today?",detail:goal?"Your active goal. Progress "+(goal.progress||0)+"%.":"Start with a thought, a goal, or something you'd like to remember.",action:goal?"See goals":"Set a goal",handler:goal?()=>choose("goals"):()=>{showComposer();$("message").value="Goal: ";$("message").focus();}}];
   }
-  if(current==="memory")return records.memory.map(m=>({label:"Saved memory",title:m.text,detail:"Importance "+Number(m.importance).toFixed(2)+" · Emotion "+Number(m.emotion_score).toFixed(2)}));
-  if(current==="goals")return records.goals.map(g=>({label:g.status==="active"?"Active goal":g.status+" goal",title:g.text,detail:(g.progress||0)+"% complete"}));
-  if(current==="identity")return records.identity;
-  if(current==="review")return records.review.map(p=>({label:"Waiting for approval · "+p.action.replace(".add",""),title:p.text,detail:p.reason,proposal:p}));
+  if(current==="memory")return (page?.rows||[]).map(m=>({label:"Saved memory",title:m.text,detail:"Importance "+Number(m.importance).toFixed(2)+" · Emotion "+Number(m.emotion_score).toFixed(2)}));
+  if(current==="goals")return (page?.rows||[]).map(g=>({label:g.status==="active"?"Active goal":g.status+" goal",title:g.text,detail:(g.progress||0)+"% complete"}));
+  if(current==="identity")return page?.rows||[];
+  if(current==="review")return (page?.rows||[]).map(p=>({label:"Waiting for approval · "+p.action.replace(".add",""),title:p.text,detail:p.reason,proposal:p}));
   if(current==="files"){
     let files=selectedFiles.filter(f=>fileFilter==="all"||f.category===fileFilter);
     files=files.slice().sort((a,b)=>fileSort==="recent"?b.file.lastModified-a.file.lastModified:a.file.name.localeCompare(b.file.name));
@@ -184,10 +186,15 @@ function placeholder(){
   return {label:"A quiet space",title:v[0],detail:v[1],empty:true};
 }
 function render(){
-  const list=items();index=Math.max(0,Math.min(index,Math.max(0,list.length-1)));
-  const item=list[index]||placeholder();
+  const list=items(), total=recordCount(list);
+  index=Math.max(0,Math.min(index,Math.max(0,total-1)));
+  const localIndex=index-(page?.offset||0);
+  const item=focusLoading?{label:"One moment",title:"Bringing things into focus.",detail:"Loading this collection."}
+    :focusError?{label:"Let's try again",title:"This collection is unavailable.",detail:focusError,action:"Retry",handler:()=>refresh()}
+    :list[localIndex]||placeholder();
   $("focus-title").textContent=titles[current];$("focus-select").value=current;
-  $("focus-count").textContent=String(list.length?index+1:0).padStart(2,"0")+" / "+String(list.length).padStart(2,"0");
+  $("focus-count").textContent=String(total?index+1:0).padStart(2,"0")+" / "+String(total).padStart(2,"0");
+  $("focus-prev").disabled=focusLoading; $("focus-next").disabled=focusLoading;
   const container=$("artifact");container.replaceChildren();container.dataset.kind=current;
   const visual=el("div",undefined,"artifact-visual");
   visual.append(artwork(),el("span",item.label,"visual-caption"));
@@ -229,12 +236,45 @@ function render(){
   if(actions.childElementCount)body.append(actions);
   container.append(visual,body);
 }
-function choose(name){current=name;index=0;render();}
+function recordCount(list=items()){
+  if(current==="files"||current==="today")return list.length;
+  return page?.total||0;
+}
+async function loadCollection(targetIndex=0, atEnd=false){
+  const token=++viewVersion, name=current;
+  if(name==="files"){
+    page=null;focusLoading=false;focusError="";
+    index=atEnd?Math.max(0,items().length-1):targetIndex;render();return;
+  }
+  const offset=atEnd?-1:Math.floor(targetIndex/PAGE_SIZE)*PAGE_SIZE;
+  focusLoading=true;focusError="";render();
+  try{
+    const result=await api("/workspace/"+name+"?offset="+offset+"&limit="+PAGE_SIZE);
+    if(token!==viewVersion)return;
+    page=result;
+    index=atEnd?Math.max(0,result.total-1):Math.min(targetIndex,Math.max(0,result.total-1));
+  }catch(error){
+    if(token!==viewVersion)return;
+    page=null; index=0; focusError=error.message||"Please try again.";
+  }finally{
+    if(token===viewVersion){focusLoading=false;render();}
+  }
+}
+function choose(name, atEnd=false){
+  current=name;index=0;page=null;focusError="";
+  return loadCollection(0,atEnd);
+}
 function move(delta){
-  const list=items();const next=index+delta;
-  if(next>=0&&next<list.length){index=next;render();return;}
+  if(focusLoading)return;
+  const next=index+delta, total=recordCount();
+  if(next>=0&&next<total){
+    if(current==="files"||current==="today"||(page&&next>=page.offset&&next<page.offset+page.rows.length)){
+      index=next;render();
+    }else loadCollection(next);
+    return;
+  }
   const nextCollection=(collections.indexOf(current)+delta+collections.length)%collections.length;
-  current=collections[nextCollection];index=delta===1?0:Math.max(0,items().length-1);render();
+  choose(nextCollection,delta===-1);
 }
 $("focus-prev").addEventListener("click",()=>move(-1));$("focus-next").addEventListener("click",()=>move(1));
 $("focus-select").addEventListener("change",e=>choose(e.target.value));
@@ -262,17 +302,18 @@ $("file-input").addEventListener("change",e=>{
   e.target.value="";fileFilter="all";choose("files");
 });
 window.addEventListener("pagehide",()=>{stopMic(true);stopSpeaking();for(const url of urls)URL.revokeObjectURL(url);});
-async function refresh(){
-  const [memory,goals,identity,agent,health]=await Promise.all([api("/memory"),api("/goals"),api("/identity"),api("/agents/state"),api("/health")]);
-  records.memory=memory.slice().reverse();records.goals=goals.slice().reverse();records.review=(agent.proposals||[]).filter(p=>p.status==="pending").reverse();
-  records.identity=[];
-  for(const [key,label] of [["preferences","Preference"],["personality_hints","Personality"],["long_term_characteristics","Long-term characteristic"]]){
-    for(const trait of identity[key]||[])records.identity.push({label,title:trait,detail:"Part of your saved identity."});
+function refresh(){return loadCollection(index);}
+async function loadHealth(){
+  try{
+    const health=await api("/health");
+    mode.disabled=!health.model_configured;
+    $("model-availability").textContent=health.model_configured?"Configured. Enable to send your message and the last turn to the model.":"No model configured. Local functions remain available.";
+  }catch{
+    mode.disabled=true;
+    $("model-availability").textContent="Model availability could not be checked. Local functions remain available.";
   }
-  mode.disabled=!health.model_configured;
   if(mode.disabled){mode.checked=false;share.checked=false;}
-  $("model-availability").textContent=health.model_configured?"Configured. Enable to send your message and the last turn to the model.":"No model configured. Local functions remain available.";
-  updateMode();render();
+  updateMode();
 }
 function updateMode(){
   share.disabled=!mode.checked;
@@ -282,9 +323,10 @@ function updateMode(){
 mode.addEventListener("change",updateMode);
 if(!window.speechSynthesis)speak.disabled=true;
 speak.addEventListener("change",()=>{if(!speak.checked)stopSpeaking();});
-$("open-settings").onclick=()=>{$("preferences").showModal();$("open-settings").setAttribute("aria-expanded","true");if(mic)stopMic(true);};
+$("open-settings").onclick=()=>{loadHealth();$("preferences").showModal();$("open-settings").setAttribute("aria-expanded","true");if(mic)stopMic(true);};
 $("close-settings").onclick=()=>$("preferences").close();
 $("preferences").addEventListener("close",()=>$("open-settings").setAttribute("aria-expanded","false"));
 $("today-date").textContent=new Intl.DateTimeFormat(undefined,{weekday:"long",day:"numeric",month:"long"}).format(new Date());
 render();
-refresh().catch(error=>{setState("error","Workspace unavailable");showExchange("",error.message,true);$("retry").onclick=()=>refresh().then(()=>{setState("idle");$("exchange").hidden=true;$("headline").hidden=false;$("conversation-caption").hidden=false;}).catch(e=>showExchange("",e.message,true));});
+refresh();
+loadHealth();

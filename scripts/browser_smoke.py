@@ -122,5 +122,25 @@ with sync_playwright() as p:
     fallback.locator("#voice-button").click()
     expect(fallback.locator("#composer")).to_be_visible()
     expect(fallback.locator("#reply")).to_contain_text("Voice input isn't available")
+    # The ambient view loads only the active collection and a small health
+    # response. Add enough records to exercise an actual page boundary.
+    for i in range(55):
+        response=page.request.post(BASE+"/memory",data={"text":f"page memory {i}","importance":.5,"emotion_score":.5})
+        assert response.ok
+    lazy=browser.new_page()
+    requests=[]
+    lazy.on("request",lambda r:requests.append(r.url))
+    lazy.goto(BASE+"/")
+    expect(lazy.locator("#artifact")).to_contain_text("Ship test project")
+    assert not any(u.endswith(("/memory","/goals","/identity","/agents/state")) for u in requests),requests
+    lazy.locator("#focus-select").select_option("memory")
+    expect(lazy.locator("#artifact")).to_contain_text("page memory 54")
+    for _ in range(50):
+        lazy.locator("#focus-next").click()
+    expect(lazy.locator("#artifact")).to_contain_text("page memory 4")
+    expect(lazy.locator("#focus-count")).to_have_text("51 / 58")
+    assert any("/workspace/memory?offset=50" in u for u in requests),requests
+    lazy.locator("#focus-prev").click()
+    expect(lazy.locator("#artifact")).to_contain_text("page memory 5")
     browser.close()
 print("Browser smoke passed: archive, agent controls, voice-first workspace, proposal review, media filter, preferences, compact view, mocked mic and text fallback.")

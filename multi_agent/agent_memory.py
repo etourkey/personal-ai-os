@@ -3,10 +3,12 @@ from __future__ import annotations
 import json
 from dataclasses import asdict
 from pathlib import Path
+from collections import OrderedDict
 from uuid import uuid4
 from ai_os.storage import write_json, STATE_LOCK
 
 class AgentStateStore:
+    _controls_cache = OrderedDict()
     def __init__(self, storage_path: Path):
         self.storage_path=storage_path
         with STATE_LOCK:
@@ -19,9 +21,32 @@ class AgentStateStore:
             return {"paused":raw.get("paused",False),"override":raw.get("override",""),
                     "history":raw.get("history",[]),"proposals":raw.get("proposals",[])}
 
+    def _cache_controls(self, stat, state):
+        key = self.storage_path.resolve()
+        signature = (stat.st_ino, stat.st_mtime_ns, stat.st_size)
+        controls = {"paused": state.get("paused", False), "override": state.get("override", "")}
+        self._controls_cache[key] = signature, controls
+        self._controls_cache.move_to_end(key)
+        while len(self._controls_cache) > 16:
+            self._controls_cache.popitem(last=False)
+        return controls.copy()
+
+    def controls(self):
+        """Read only pause/override between stages; unchanged history is not reparsed."""
+        with STATE_LOCK:
+            stat = self.storage_path.stat()
+            key = self.storage_path.resolve()
+            cached = self._controls_cache.get(key)
+            if cached and cached[0] == (stat.st_ino, stat.st_mtime_ns, stat.st_size):
+                self._controls_cache.move_to_end(key)
+                return cached[1].copy()
+            state = self.read_state()
+            return self._cache_controls(stat, state)
+
     def write_state(self,state):
         with STATE_LOCK:
             write_json(self.storage_path,state)
+            self._cache_controls(self.storage_path.stat(), state)
 
     def append_run(self,run_id,query,responses,synthesis,status,proposals):
         validated=[]

@@ -117,3 +117,83 @@ def test_voice_workspace_conversation_and_consent(client,monkeypatch):
     assert "saved_context" not in calls[-1]
     assert client.post("/conversation",json={"message":"hello","use_model":True,"share_context":True}).json()["reply"]=="reply"
     assert "saved_context" in calls[-1]
+
+
+def test_workspace_page_and_agent_summary(client):
+    for i in range(103):
+        client.post("/memory", json={"text": f"synthetic memory {i}", "importance": .5, "emotion_score": .5})
+    first = client.get("/workspace/memory").json()
+    assert first["total"] == 103 and first["offset"] == 0 and len(first["rows"]) == 50
+    assert first["rows"][0]["text"] == "synthetic memory 102"
+    second = client.get("/workspace/memory?offset=50").json()
+    assert second["offset"] == 50 and second["rows"][0]["text"] == "synthetic memory 52"
+    last = client.get("/workspace/memory?offset=-1").json()
+    assert last["offset"] == 100 and [m["text"] for m in last["rows"]] == [
+        "synthetic memory 2", "synthetic memory 1", "synthetic memory 0"]
+    assert client.get("/workspace/memory?limit=101").status_code == 422
+    assert client.get("/workspace/today").json()["rows"] == []
+    client.post("/goals", json={"text": "active goal"})
+    assert client.get("/workspace/today").json()["rows"][0]["text"] == "active goal"
+    first_run = client.post("/agents/run", json={"query": "remember: first"}).json()
+    client.post("/agents/proposals/" + first_run["proposals"][0]["id"], json={"approve": False})
+    client.post("/agents/run", json={"query": "remember: second"})
+    assert [r["text"] for r in client.get("/workspace/review").json()["rows"]] == ["second"]
+    summary = client.get("/agents/summary").json()
+    assert len(summary["history"]) == 2 and "responses" not in summary["history"][0]
+    assert len(summary["history"][1]["responses"]) == 6
+    assert len(client.get("/agents/state").json()["history"][0]["responses"]) == 6
+    assert "proposals" not in client.get("/agents/summary?history_limit=1&include_proposals=false").json()
+
+
+def test_recall_and_model_budget(client, monkeypatch, tmp_path):
+    monkeypatch.setenv("PAIOS_MODEL_ENDPOINT", "http://127.0.0.1:1234/v1/chat/completions")
+    calls = []
+    def fake(self, role, payload, **kwargs):
+        calls.append(payload)
+        return {"answer": "done", "proposals": []} if kwargs.get("json_response") else "z" * 6000
+    monkeypatch.setattr(Model, "complete", fake)
+    for i in range(30):
+        client.post("/memory", json={"text": f"unrelated text {i}" + "x"*2000, "importance": .9, "emotion_score": .9})
+    client.post("/memory", json={"text": "Orchard, apples.", "importance": .1, "emotion_score": .1})
+    before = (tmp_path/"memory.json").read_bytes()
+    client.post("/conversation", json={"message": "ORCHARD apples?", "use_model": True, "share_context": True})
+    assert calls[-1]["saved_context"]["memories"][0]["text"] == "Orchard, apples."
+    assert len(calls[-1]["saved_context"]["memories"]) <= 20
+    assert sum(len(m["text"]) for m in calls[-1]["saved_context"]["memories"]) <= 12000
+    assert (tmp_path/"memory.json").read_bytes() == before
+    calls.clear()
+    client.post("/conversation",json={"message":"show memories","use_model":True,"share_context":True})
+    assert not calls
+    client.post("/conversation",json={"message":"remember: local command","use_model":True,"share_context":True})
+    assert not calls
+    assert any(x["text"]=="local command" for x in client.get("/workspace/review").json()["rows"])
+    client.post("/agents/run",json={"query":"orchard apples","use_model":True,"share_context":True})
+    assert len(calls) == 6
+    assert all(c["memory"][0]["text"] == "Orchard, apples." for c in calls)
+    assert all(len(o["output"]) <= 2000 for c in calls for o in c["previous_outputs"])
+    assert (tmp_path/"memory.json").read_bytes() == before
+
+
+def test_cached_controls_observe_other_coordinator(client,tmp_path):
+    first=Coordinator(tmp_path)
+    second=Coordinator(tmp_path)
+    assert first.state_store.controls()["paused"] is False
+    second.override("updated direction")
+    assert first.state_store.controls()=={"paused":True,"override":"updated direction"}
+    assert first.run("work")["status"]=="paused"
+    second.resume()
+    assert first.state_store.controls()["paused"] is False
+
+
+def test_model_pipeline_budget_stops_new_stages(client,monkeypatch):
+    monkeypatch.setenv("PAIOS_MODEL_ENDPOINT", "http://127.0.0.1:1234/v1/chat/completions")
+    times=iter([0,1,1,121])
+    monkeypatch.setattr("multi_agent.coordinator.monotonic",lambda:next(times))
+    calls=[]
+    def fake(self,role,payload,**kwargs):
+        calls.append(kwargs["timeout_seconds"])
+        return "done"
+    monkeypatch.setattr(Model,"complete",fake)
+    result=client.post("/agents/run",json={"query":"work","use_model":True}).json()
+    assert result["status"]=="timed_out" and len(result["outputs"])==1
+    assert calls==[60] and result["proposals"]==[]

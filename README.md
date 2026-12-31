@@ -73,7 +73,7 @@ The home surface is a two-panel paper folio: voice presence on one side, one foc
 
 - Tap the microphone to speak. The browser's Speech Recognition API handles transcription and permission; browsers differ in support and may use an external speech service. No microphone or camera is automatically activated. Tap the mic indicator to mute immediately. **Type instead** is always available.
 - Try “show goals”, “show memories”, “remember that I prefer morning study”, or “Goal: finish a project”. Explicit memory, goal and identity commands prepare pending changes; approve or dismiss them in the focus panel. No change is saved until approval.
-- Choose a collection or swipe to browse one artifact at a time. Open local files in the folder picker, filter photos/media/documents and sort alphabetically or by modification date. Preview images, audio and video using browser-local object URLs; no file is uploaded or copied. This is a session preview shelf, not a filesystem manager.
+- Choose a collection or swipe to browse one artifact at a time. The ambient workspace loads only the selected collection, in pages of up to 50 records, rather than loading your entire history on startup. Open local files in the folder picker, filter photos/media/documents and sort alphabetically or by modification date. Preview images, audio and video using browser-local object URLs; no file is uploaded or copied. This is a session preview shelf, not a filesystem manager.
 - Preferences lets you explicitly enable a configured language model, opt into sharing saved context, and read replies aloud with browser speech synthesis. The model receives the current message and last turn if enabled; saved state is only included if separately approved. Unconfigured or unsupported models use local commands or display a recoverable error.
 - Detailed storage editing, backups, audit and six-agent controls remain available in the Archive and Control room. They use the same warm palette without cluttering the main workspace.
 
@@ -109,7 +109,7 @@ export PAIOS_MODEL_NAME="your-installed-model"
 
 To use the default OpenAI endpoint instead, leave `PAIOS_MODEL_ENDPOINT` unset, and set `OPENAI_API_KEY` and optionally `PAIOS_MODEL_NAME`. A custom endpoint never receives the default OpenAI API key automatically. For non-loopback servers, HTTPS is required. Your provider must support the chat completions interface, and the curator requires JSON object responses. The actual model ID depends on your provider.
 
-Start the dashboard after configuring the environment; select **Use configured language model** in the control room. Stored identity, goals and memories are withheld unless you explicitly select **Share saved context with model**. The request, prior agent outputs and current override are sent for model-mode runs. A configured model can incur charges. There is no automatic model call during offline use. Provider errors appear in the control room rather than silently returning a mock response.
+Start the dashboard after configuring the environment; select **Use configured language model** in the control room. Stored identity, goals and memories are withheld unless you explicitly select **Share saved context with model**. When enabled, the system sends bounded current traits, recent goals and query-ranked keyword recall rather than entire historical records. Ordinary conversation and explicit local commands do not run all six model stages; the full pipeline remains an explicit control-room action. Model stages use a socket timeout of at most 60 seconds and stop beginning new stages after a 120-second pipeline budget; a stalled provider is reported as an error, not hidden behind a mock response. The request, prior agent outputs and current override are sent for model-mode runs. A configured model can incur charges. There is no automatic model call during offline use. Provider errors appear in the control room rather than silently returning a mock response.
 
 ## Persistence and safety
 
@@ -141,6 +141,8 @@ python -m compileall -q ai_os multi_agent gui
 ```
 
 The test suite covers memory and decay, goal and identity persistence, snapshots and restore, API endpoints, owner proposal review, pause/resume/override, model-context opt-in, and CLI execution with synthetic data. CI runs on Python 3.10–3.13. A live model provider requires its own credentials and configuration; the test suite uses a stub, so it never spends API credits.
+
+Use the [synthetic performance benchmark](docs/performance.md) to measure initial workspace payload, memory paging and local recall without touching your own state or making model calls.
 
 Architecture is intentionally modular: `ai_os/` contains the kernel; `multi_agent/` has roles, control state and coordination; `gui/backend/` exposes FastAPI routes; `gui/frontend/` holds the dashboard. Runtime state is not part of source control.
 

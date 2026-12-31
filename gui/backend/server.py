@@ -7,6 +7,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from gui.backend.agents_api import router as agents_router
 from gui.backend.api import router
 from gui.backend.conversation import router as conversation_router
+from gui.backend.workspace import router as workspace_router
 
 def create_app():
     app=FastAPI(title="Personal AI OS",version="1.0.0")
@@ -28,6 +29,7 @@ def create_app():
     app.include_router(router)
     app.include_router(agents_router)
     app.include_router(conversation_router)
+    app.include_router(workspace_router)
     app.mount("/",StaticFiles(directory=Path(__file__).resolve().parents[1]/"frontend",html=True),name="frontend")
     return app
 

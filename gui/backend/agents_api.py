@@ -1,6 +1,6 @@
 """Multi-agent API with explicit model use, pause/resume and owner review."""
 from typing import Optional
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 from ai_os.storage import storage_root
 from multi_agent.coordinator import Coordinator
@@ -32,6 +32,20 @@ def run_agents(payload:AgentRunRequest):
 @router.get("/agents")
 def get_state():
     return build_coordinator().state()
+@router.get("/agents/summary")
+def get_summary(history_limit: int = Query(30, ge=1, le=100), include_proposals: bool = True):
+    """Compact control-room projection. Full history remains available through /agents/state."""
+    state = build_coordinator().state()
+    history = state["history"][-history_limit:]
+    state["history"] = [
+        {key: run.get(key) for key in ("run_id", "query", "status")}
+        for run in history[:-1]
+    ] + history[-1:]
+    if not include_proposals:
+        state.pop("proposals", None)
+    return state
+
+
 @router.post("/agents/pause")
 def pause_agents():
     build_coordinator().pause()

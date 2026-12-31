@@ -1,6 +1,6 @@
 async function refresh(){
   const [memories,identity,goals,state,logs,snapshots]=await Promise.all([
-    request("/memory"),request("/identity"),request("/goals"),request("/agents/state"),request("/audit"),request("/snapshots")]);
+    request("/memory"),request("/identity"),request("/goals"),request("/agents/summary?history_limit=1&include_proposals=false"),request("/audit"),request("/snapshots")]);
   const memoryList=clear("memory-list");
   for(const m of memories){
     const item=node("li"), info=node("div");

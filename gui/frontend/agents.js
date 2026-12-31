@@ -1,5 +1,5 @@
 async function refresh(){
-  const [state,health]=await Promise.all([request("/agents/state"),request("/health")]);
+  const [state,health]=await Promise.all([request("/agents/summary"),request("/health")]);
   const model=document.getElementById("use-model");
   model.disabled=!health.model_configured;
   document.getElementById("model-status").textContent=health.model_configured?"Model available (opt in to use)":"Offline mode (no model configured)";

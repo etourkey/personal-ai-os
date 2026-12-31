@@ -19,7 +19,7 @@ class Model:
     @property
     def configured(self):
         return bool(self.endpoint)
-    def complete(self, role, payload, *, json_response=False):
+    def complete(self, role, payload, *, json_response=False, timeout_seconds=60):
         if not self.configured:
             raise ValueError("No model configured")
         url = urllib.parse.urlsplit(self.endpoint)
@@ -37,7 +37,7 @@ class Model:
             body["response_format"]={"type":"json_object"}
         req=urllib.request.Request(self.endpoint,data=json.dumps(body).encode(),headers=headers,method="POST")
         try:
-            with urllib.request.build_opener(NoRedirect()).open(req,timeout=60) as response:
+            with urllib.request.build_opener(NoRedirect()).open(req,timeout=max(0.1, min(60, timeout_seconds))) as response:
                 data=response.read(2_000_001)
             if len(data)>2_000_000:
                 raise ValueError("Model response exceeds size limit")
@@ -47,7 +47,7 @@ class Model:
             return json.loads(content) if json_response else content
         except urllib.error.HTTPError as e:
             raise ValueError(f"Model request failed (HTTP {e.code})") from None
-        except urllib.error.URLError:
-            raise ValueError("Unable to reach model endpoint") from None
+        except (TimeoutError, urllib.error.URLError):
+            raise ValueError("Unable to reach model endpoint or request timed out") from None
         except (KeyError,IndexError,TypeError,json.JSONDecodeError):
             raise ValueError("Invalid model response") from None

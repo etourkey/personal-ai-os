@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import json
 import math
+import heapq
+import re
 import uuid
 from dataclasses import dataclass, asdict
 from datetime import datetime, timezone
@@ -100,28 +102,32 @@ class MemoryStore:
         self.audit.log("MEMORY_DECAY", {"remaining": len(remaining)})
 
     @synchronized
-    def retrieve_relevant(self, limit: int = 5, query: str = "") -> List[MemoryEntry]:
+    def retrieve_relevant(self, limit: int = 5, query: str = "", *, mark_accessed: bool = True) -> List[MemoryEntry]:
+        """Rank by lexical overlap, importance, emotion and recency.
+
+        Read-only callers can opt out of access bookkeeping. The CLI retains
+        its existing access-time semantics; empty retrievals never write.
+        """
+        if limit <= 0:
+            return []
         memories = self._read_memories()
         now = datetime.now(timezone.utc).replace(tzinfo=None)
+        words = set(re.findall(r"\w+", query.casefold()))
+        denominator = max(len(words), 1)
 
-        def score(memory: MemoryEntry) -> float:
+        def score(memory: MemoryEntry) -> tuple[bool, float]:
             timestamp = datetime.fromisoformat(memory.timestamp.replace("Z", ""))
             age_days = max((now - timestamp).total_seconds() / 86400, 0.0)
             recency = 1 / (1 + age_days)
-            words = set(query.lower().split())
-            overlap = len(words & set(memory.text.lower().split())) / max(len(words), 1)
-            return (memory.importance * 0.4) + (memory.emotion_score * 0.1) + (recency * 0.1) + (overlap * 0.4)
+            overlap = len(words & set(re.findall(r"\w+", memory.text.casefold()))) / denominator
+            return bool(overlap), (memory.importance * 0.4) + (memory.emotion_score * 0.1) + (recency * 0.1) + (overlap * 0.4)
 
-        sorted_memories = sorted(memories, key=score, reverse=True)
-        selected = sorted_memories[:limit]
-        updated_memories = []
-        now_iso = datetime.now(timezone.utc).replace(tzinfo=None).isoformat() + "Z"
-        selected_ids = {m.id for m in selected}
-        for memory in memories:
-            if memory.id in selected_ids:
+        selected = heapq.nlargest(limit, memories, key=score)
+        if selected and mark_accessed:
+            now_iso = now.isoformat() + "Z"
+            for memory in selected:
                 memory.last_accessed = now_iso
-            updated_memories.append(memory)
-        self._write_memories(updated_memories)
+            self._write_memories(memories)
         return selected
 
     @synchronized

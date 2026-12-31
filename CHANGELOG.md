@@ -6,6 +6,9 @@ Notable project changes are recorded here. The project will maintain release not
 
 - Prepared the repository for community contributions with MIT licensing, contribution and conduct guides, security reporting instructions, support and accessibility documentation, roadmap, issue forms, and a pull request template.
 - Added dependency-update configuration and contributor ownership guidance.
+- Optimized the ambient UI with lazy collection loading and 50-record pages; compact agent history summaries avoid transferring full runs.
+- Added query-ranked, read-only agent/model recall, bounded opt-in model context and per-stage time budgets, and cached control-state checks. Existing storage, review and full-history APIs remain compatible.
+- Added synthetic performance benchmark and regression coverage for collection paging, context boundaries, and pause controls.
 
 ## v1 baseline (2026-12-31)
 
